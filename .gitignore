@@ -1,0 +1,59 @@
+
+# Archivos generados por macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Editores e IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+.venv/
+venv/
+build/
+dist/
+
+# Variables de entorno y credenciales
+.env
+.env.*
+!.env.example
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# Configuraciones locales de Kubernetes
+.kube/
+kubeconfig
+kubeconfig.yaml
+*.kubeconfig
+
+# Claves privadas y secretos locales
+*.pem
+*.key
+secrets.local/
+
+# Archivos temporales y registros
+*.tmp
+*.log
+tmp/
+
+# Reportes generados automáticamente
+reports/
