@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>{{ info.name }} | Coderhouse</title>
+
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='css/styles.css') }}"
+    />
+  </head>
+
+  <body>
+    <main class="container">
+      <header class="header">
+        <span class="brand">CODERHOUSE / DEVOPS</span>
+
+        <span class="status"> Operacional </span>
+      </header>
+
+      <section class="hero">
+        <p class="eyebrow">PROYECTO FINAL INTEGRADOR</p>
+
+        <h1>{{ info.name }}</h1>
+
+        <p class="description">
+          Laboratorio de integración continua, despliegue automatizado,
+          infraestructura como código, seguridad y observabilidad.
+        </p>
+      </section>
+
+      <section class="grid">
+        <article class="card">
+          <h2>Versión</h2>
+          <p>{{ info.version }}</p>
+        </article>
+
+        <article class="card">
+          <h2>Entorno</h2>
+          <p>{{ info.environment }}</p>
+        </article>
+
+        <article class="card">
+          <h2>Estado</h2>
+          <p class="healthy">{{ info.status }}</p>
+        </article>
+
+        <article class="card">
+          <h2>Runtime</h2>
+          <p>Python / Flask</p>
+        </article>
+
+        <article class="card instance">
+          <h2>Instancia actual</h2>
+
+          <p class="hostname">{{ info.hostname }}</p>
+        </article>
+      </section>
+
+      <section class="endpoints">
+        <h2>Endpoints disponibles</h2>
+
+        <nav aria-label="Endpoints de la aplicación">
+          <a href="{{ url_for('main.health') }}"> /health </a>
+
+          <a href="{{ url_for('main.ready') }}"> /ready </a>
+
+          <a href="{{ url_for('main.info') }}"> /api/info </a>
+        </nav>
+      </section>
+
+      <footer>Rodrigo Bravo · Proyecto Final DevOps</footer>
+    </main>
+  </body>
+</html>
