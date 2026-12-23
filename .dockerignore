@@ -1,0 +1,51 @@
+# Control de versiones
+.git
+.gitignore
+
+# Archivos generados por macOS
+.DS_Store
+**/.DS_Store
+
+# Editores e IDE
+.idea
+.vscode
+
+# Archivos temporales de Python
+**/__pycache__
+**/*.pyc
+**/*.pyo
+.pytest_cache
+.coverage
+htmlcov
+.venv
+venv
+
+# Variables de entorno y credenciales
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+secrets.local
+
+# Infraestructura y archivos sensibles de Terraform
+**/.terraform
+**/*.tfstate*
+**/*.tfplan
+**/*.tfvars
+**/*.tfvars.json
+
+# Configuraciones locales de Kubernetes
+.kube
+kubeconfig
+kubeconfig.yaml
+**/*.kubeconfig
+
+# Documentación, evidencias y reportes
+docs
+reports
+README.md
+
+# Archivos temporales
+tmp
+**/*.log
+**/*.tmp
