@@ -1,0 +1,67 @@
+# ============================================================
+# INGRESS DE LA APLICACIÓN FLASK
+# ============================================================
+#
+# Define las reglas de acceso HTTP desde el exterior
+# del clúster Kubernetes.
+#
+# El controlador NGINX interpreta estas reglas y dirige
+# las solicitudes hacia el Service de nuestra aplicación.
+# ============================================================
+
+# Versión de la API utilizada para los recursos Ingress.
+apiVersion: networking.k8s.io/v1
+
+# Tipo de recurso encargado de definir las reglas
+# de enrutamiento HTTP y HTTPS.
+kind: Ingress
+
+metadata:
+  # Nombre del recurso Ingress.
+  name: devops-demo
+
+  # Namespace donde se encuentra el Service de destino.
+  namespace: devops-demo
+
+  # Etiquetas utilizadas para identificar el recurso.
+  labels:
+    app: devops-demo
+
+  # Configuración específica del controlador NGINX.
+  annotations:
+    # Desactivar la redirección automática de HTTP a HTTPS.
+    #
+    # Nuestro laboratorio funciona exclusivamente mediante
+    # HTTP en localhost:8088 y no utiliza certificados TLS.
+    #
+    # Esta configuración no está destinada a producción.
+    nginx.org/ssl-redirect: "false"
+
+spec:
+  # Identifica el IngressClass que debe administrar
+  # las reglas definidas en este manifiesto.
+  ingressClassName: nginx
+
+  # Reglas de enrutamiento de las solicitudes HTTP.
+  #
+  # No especificamos un dominio porque nuestro laboratorio
+  # funciona localmente mediante localhost.
+  rules:
+    - http:
+        paths:
+          # Ruta base de nuestra aplicación.
+          - path: /
+
+            # Permite acceder a la ruta indicada y a todas
+            # las rutas que comiencen con este prefijo.
+            pathType: Prefix
+
+            # Define el Service que recibirá las solicitudes.
+            backend:
+              service:
+                # Nombre definido en service.yaml.
+                name: devops-demo
+
+                # Puerto del Service, no del contenedor.
+                port:
+                  number: 80

@@ -1,0 +1,67 @@
+# ============================================================
+# NGINX INGRESS CONTROLLER
+# ============================================================
+#
+# Instala el controlador encargado de interpretar las reglas
+# Ingress y permitir el acceso HTTP a nuestra aplicación.
+#
+# Utilizamos los manifiestos oficiales de NGINX y adaptamos
+# únicamente los parámetros necesarios para el laboratorio.
+# ============================================================
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Manifiestos oficiales con una versión fija para garantizar
+# la reproducibilidad de la instalación.
+resources:
+  # Namespace y cuenta de servicio del controlador.
+  - https://raw.githubusercontent.com/nginx/kubernetes-ingress/v5.8.2/deployments/common/ns-and-sa.yaml
+
+  # Roles y permisos para consultar recursos Kubernetes.
+  - https://raw.githubusercontent.com/nginx/kubernetes-ingress/v5.8.2/deployments/rbac/rbac.yaml
+
+  # Configuración general de NGINX.
+  - https://raw.githubusercontent.com/nginx/kubernetes-ingress/v5.8.2/deployments/common/nginx-config.yaml
+
+  # Clase Ingress administrada por el controlador.
+  - https://raw.githubusercontent.com/nginx/kubernetes-ingress/v5.8.2/deployments/common/ingress-class.yaml
+
+  # Deployment encargado de ejecutar NGINX.
+  - https://raw.githubusercontent.com/nginx/kubernetes-ingress/v5.8.2/deployments/deployment/nginx-ingress.yaml
+
+  # Service que permite acceder al controlador desde el nodo.
+  - https://raw.githubusercontent.com/nginx/kubernetes-ingress/v5.8.2/deployments/service/nodeport.yaml
+
+# Adaptaciones de los manifiestos oficiales para nuestro
+# entorno Kubernetes local.
+patches:
+  - target:
+      kind: Deployment
+      name: nginx-ingress
+      namespace: nginx-ingress
+
+    patch: |-
+      # Desactivar recursos personalizados de NGINX.
+      # Utilizaremos únicamente la API Ingress estándar.
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: "-enable-custom-resources=false"
+
+      # Permitir reglas Ingress sin un dominio específico.
+      # Esto permitirá acceder mediante localhost.
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: "-allow-empty-ingress-host=true"
+
+  - target:
+      kind: Service
+      name: nginx-ingress
+      namespace: nginx-ingress
+
+    patch: |-
+      # Publicar HTTP en el puerto 30080 del nodo Kubernetes.
+      # Terraform ya conecta este puerto con el 8088 de macOS.
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30080

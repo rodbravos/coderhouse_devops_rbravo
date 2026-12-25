@@ -142,6 +142,142 @@ Este comando elimina el clúster, el Registry y su volumen persistente, incluyen
 
 Debe ejecutarse únicamente cuando ya no se necesite la infraestructura.
 
+## Despliegue de la aplicación en Kubernetes
+
+La aplicación Flask se despliega mediante manifiestos YAML
+en un clúster Kubernetes local, aprovisionado con Terraform
+y Kind.
+
+### Recursos Kubernetes
+
+| Recurso            | Propósito                                       |
+| ------------------ | ----------------------------------------------- |
+| Namespace          | Organizar los recursos de la aplicación.        |
+| Deployment         | Administrar el despliegue y las réplicas.       |
+| ReplicaSet         | Mantener la cantidad deseada de Pods.           |
+| Pod                | Ejecutar la aplicación Flask mediante Gunicorn. |
+| Service            | Proporcionar acceso interno estable a los Pods. |
+| Ingress            | Definir las reglas de acceso HTTP externo.      |
+| Ingress Controller | Interpretar las reglas Ingress mediante NGINX.  |
+
+### Estructura de manifiestos
+
+```text
+kubernetes/
+├── namespace.yaml
+├── deployment.yaml
+├── service.yaml
+├── ingress.yaml
+└── ingress-controller/
+    └── kustomization.yaml
+```
+
+Los manifiestos incluyen comentarios explicativos en español
+para facilitar su comprensión y mantenimiento.
+
+### Requisitos previos
+
+- Infraestructura aprovisionada mediante Terraform.
+- Integración del Registry local con Kubernetes configurada.
+- Imagen `localhost:5001/coderhouse-devops:0.1.0` publicada.
+- Clúster Kubernetes disponible.
+
+### Desplegar la aplicación
+
+Desde la raíz del repositorio, configurar el acceso al clúster:
+
+```bash
+export KUBECONFIG="$(terraform -chdir=terraform output -raw cluster_kubeconfig_path)"
+```
+
+Crear el Namespace, Deployment y Service:
+
+```bash
+kubectl apply -f kubernetes/namespace.yaml
+kubectl apply -f kubernetes/deployment.yaml
+kubectl apply -f kubernetes/service.yaml
+
+kubectl rollout status deployment/devops-demo \
+  -n devops-demo --timeout=120s
+```
+
+### Instalar el Ingress Controller
+
+Se utiliza F5 NGINX Ingress Controller 5.8.2, en su edición de código abierto.
+
+Kustomize permite adaptar los manifiestos oficiales a las características del laboratorio local.
+
+```bash
+kubectl apply -k kubernetes/ingress-controller
+
+kubectl rollout status deployment/nginx-ingress \
+  -n nginx-ingress --timeout=180s
+```
+
+Crear las reglas de acceso externo:
+
+```bash
+kubectl apply -f kubernetes/ingress.yaml
+```
+
+### Acceso a la aplicación
+
+| Endpoint                       | Propósito                               |
+| ------------------------------ | --------------------------------------- |
+| http://localhost:8088/         | Página principal.                       |
+| http://localhost:8088/health   | Estado de salud.                        |
+| http://localhost:8088/ready    | Estado de disponibilidad.               |
+| http://localhost:8088/api/info | Información de la aplicación y del Pod. |
+
+### Administración de recursos
+
+El Deployment utiliza inicialmente dos réplicas.
+
+Cada contenedor dispone de los siguientes recursos:
+
+| Recurso | Request | Limit |
+| ------- | ------- | ----- |
+| CPU     | 100m    | 300m  |
+| Memoria | 128Mi   | 256Mi |
+
+Estos valores permiten controlar el consumo de recursos y preparar la aplicación para el autoescalado horizontal.
+
+### Comprobaciones de salud
+
+Kubernetes utiliza dos comprobaciones HTTP:
+
+- Liveness Probe: consulta `/health` para determinar si el contenedor continúa funcionando.
+- Readiness Probe: consulta `/ready` para determinar si el Pod está preparado para recibir tráfico.
+
+### Validación del despliegue
+
+```bash
+kubectl get deployments,replicasets,pods,services,ingress \
+  -n devops-demo
+
+kubectl get endpointslices -n devops-demo
+
+kubectl get pods -n nginx-ingress
+
+curl -fsS http://localhost:8088/health
+curl -fsS http://localhost:8088/ready
+curl -fsS http://localhost:8088/api/info
+```
+
+Se comprobó exitosamente la comunicación interna,
+la distribución de solicitudes entre réplicas y
+el acceso externo mediante Ingress.
+
+### Consideraciones del laboratorio
+
+El acceso HTTP está limitado al equipo anfitrión mediante el puerto 8088 publicado en localhost.
+
+La redirección automática hacia HTTPS se desactiva mediante una anotación del Ingress, debido a que el laboratorio no utiliza certificados TLS.
+
+Esta configuración está destinada exclusivamente al entorno académico local.
+
+El clúster utiliza un único nodo, por lo que disponer de dos réplicas no proporciona alta disponibilidad frente a la caída del nodo completo.
+
 ## Estado del proyecto
 
 En desarrollo.
