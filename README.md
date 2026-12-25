@@ -168,7 +168,10 @@ kubernetes/
 ├── deployment.yaml
 ├── service.yaml
 ├── ingress.yaml
-└── ingress-controller/
+├── hpa.yaml
+├── ingress-controller/
+│   └── kustomization.yaml
+└── metrics-server/
     └── kustomization.yaml
 ```
 
@@ -231,7 +234,8 @@ kubectl apply -f kubernetes/ingress.yaml
 
 ### Administración de recursos
 
-El Deployment utiliza inicialmente dos réplicas.
+La cantidad de réplicas del Deployment es administrada automáticamente mediante Horizontal Pod Autoscaler (HPA),
+con un mínimo de dos y un máximo de cuatro réplicas.
 
 Cada contenedor dispone de los siguientes recursos:
 
@@ -277,6 +281,113 @@ La redirección automática hacia HTTPS se desactiva mediante una anotación del
 Esta configuración está destinada exclusivamente al entorno académico local.
 
 El clúster utiliza un único nodo, por lo que disponer de dos réplicas no proporciona alta disponibilidad frente a la caída del nodo completo.
+
+## Autoescalado horizontal en Kubernetes
+
+La aplicación utiliza Horizontal Pod Autoscaler (HPA) para ajustar automáticamente la cantidad de réplicas según la utilización de CPU.
+
+### Metrics Server
+
+Metrics Server recopila las métricas de CPU y memoria de los nodos y Pods del clúster Kubernetes.
+
+Estas métricas permiten consultar el consumo de recursos mediante kubectl top y tomar decisiones de autoescalado.
+
+Se utiliza Metrics Server 0.9.2, instalado mediante manifiestos oficiales y Kustomize.
+
+### Instalación de Metrics Server
+
+Desde la raíz del repositorio:
+
+```bash
+export KUBECONFIG="$(terraform -chdir=terraform output -raw cluster_kubeconfig_path)"
+
+kubectl apply -k kubernetes/metrics-server
+
+kubectl rollout status deployment/metrics-server \
+  -n kube-system --timeout=180s
+```
+
+Validar la disponibilidad de las métricas:
+
+```bash
+kubectl get apiservice v1beta1.metrics.k8s.io
+
+kubectl top nodes
+
+kubectl top pods -n devops-demo
+```
+
+### Configuración del HPA
+
+| Parámetro                              | Valor        |
+| -------------------------------------- | ------------ |
+| Deployment administrado                | devops-demo  |
+| Réplicas mínimas                       | 2            |
+| Réplicas máximas                       | 4            |
+| Métrica                                | CPU          |
+| Utilización objetivo                   | 50%          |
+| CPU solicitada por contenedor          | 100m         |
+| Ventana de estabilización de reducción | 300 segundos |
+
+La utilización objetivo se calcula respecto al request de CPU definido en el Deployment.
+
+La propiedad replicas no se declara en el manifiesto del Deployment para evitar interferir con las decisiones del controlador HPA durante futuros despliegues.
+
+### Implementación del autoescalado
+
+Con el Deployment y Metrics Server disponibles:
+
+```bash
+kubectl apply -f kubernetes/hpa.yaml
+
+kubectl get hpa -n devops-demo
+
+kubectl describe hpa devops-demo -n devops-demo
+```
+
+Para observar los cambios de réplicas:
+
+```bash
+kubectl get hpa -n devops-demo --watch
+```
+
+### Resultados de la prueba de carga
+
+Se realizó una prueba HTTP concurrente utilizando la biblioteca estándar de Python, enviando solicitudes al endpoint /api/info mediante Ingress.
+
+| Indicador               | Resultado       |
+| ----------------------- | --------------- |
+| Clientes concurrentes   | 8               |
+| Duración real           | 120,03 segundos |
+| Solicitudes totales     | 28.043          |
+| Solicitudes exitosas    | 28.043          |
+| Solicitudes fallidas    | 0               |
+| Solicitudes por segundo | 233,64          |
+| Tasa de éxito           | 100%            |
+
+Durante la prueba se comprobó exitosamente el aumento automático de dos a cuatro réplicas y su posterior reducción a dos réplicas al disminuir la demanda.
+
+Ambas operaciones fueron confirmadas mediante eventos SuccessfulRescale registrados por Kubernetes.
+
+### Relación con FinOps
+
+El autoescalado permite adaptar los recursos solicitados por la aplicación según la demanda.
+
+| Recurso            | 2 réplicas | 4 réplicas |
+| ------------------ | ---------- | ---------- |
+| CPU solicitada     | 200m       | 400m       |
+| Límite de CPU      | 600m       | 1200m      |
+| Memoria solicitada | 256 MiB    | 512 MiB    |
+| Límite de memoria  | 512 MiB    | 1024 MiB   |
+
+La reducción de cuatro a dos réplicas disminuye en un
+50% los recursos solicitados respecto a la escala máxima.
+
+### Consideraciones del laboratorio
+
+La instalación de Metrics Server utiliza la opción --kubelet-insecure-tls para permitir la recopilación de métricas en el clúster Kind local.
+
+Esta excepción de seguridad está destinada únicamente al laboratorio académico y no debe utilizarse en producción.
 
 ## Estado del proyecto
 
