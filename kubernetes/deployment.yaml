@@ -1,0 +1,179 @@
+# ============================================================
+# DEPLOYMENT DE LA APLICACIÓN FLASK
+# ============================================================
+#
+# Este manifiesto define el estado deseado de la aplicación
+# dentro del clúster Kubernetes.
+#
+# Kubernetes se encarga de crear y administrar los Pods,
+# mantener la cantidad de réplicas solicitadas y recuperar
+# la aplicación cuando alguno de sus contenedores falla.
+# ============================================================
+
+# Versión de la API utilizada para administrar Deployments.
+apiVersion: apps/v1
+
+# Tipo de recurso Kubernetes que administrará el despliegue
+# y las actualizaciones de nuestra aplicación.
+kind: Deployment
+
+metadata:
+  # Nombre del Deployment dentro del Namespace.
+  name: devops-demo
+
+  # Namespace en el que se desplegará la aplicación.
+  namespace: devops-demo
+
+  # Etiquetas utilizadas para identificar y agrupar el recurso.
+  labels:
+    app: devops-demo
+
+# Especificación del estado deseado del Deployment.
+spec:
+  # Cantidad inicial de Pods que deben permanecer disponibles.
+  # Kubernetes intentará mantener siempre esta cantidad.
+  #
+  # Utilizamos dos réplicas para demostrar la recuperación
+  # de Pods, distribución de tráfico y posterior autoescalado.
+  replicas: 2
+
+  # Selector que identifica los Pods administrados
+  # por este Deployment a través de su ReplicaSet.
+  selector:
+    matchLabels:
+      app: devops-demo
+
+  # Plantilla que Kubernetes utilizará para crear cada Pod.
+  template:
+    metadata:
+      # Estas etiquetas deben coincidir con el selector
+      # definido anteriormente.
+      #
+      # Posteriormente, el Service utilizará esta misma
+      # etiqueta para identificar los Pods de la aplicación.
+      labels:
+        app: devops-demo
+
+    # Especificación de los contenedores que ejecutará cada Pod.
+    spec:
+      containers:
+        # Nombre del contenedor dentro del Pod.
+        - name: flask
+
+          # Imagen Docker de nuestra aplicación optimizada,
+          # publicada previamente en el Registry local.
+          image: localhost:5001/coderhouse-devops:0.1.0
+
+          # Consultar el Registry cada vez que se inicia
+          # un contenedor para resolver la imagen indicada.
+          #
+          # Si las capas correspondientes ya existen en el nodo,
+          # Kubernetes puede reutilizarlas.
+          imagePullPolicy: Always
+
+          # Puerto en el que Gunicorn escucha las solicitudes HTTP.
+          #
+          # Esta configuración no publica el puerto directamente
+          # en el equipo anfitrión. Posteriormente utilizaremos
+          # un Service y un Ingress para acceder a la aplicación.
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+
+          # Variables de entorno entregadas al contenedor.
+          env:
+            # Ejecutar la aplicación con su configuración
+            # correspondiente al entorno de producción.
+            - name: APP_ENV
+              value: "production"
+
+          # ==================================================
+          # ADMINISTRACIÓN DE RECURSOS
+          # ==================================================
+          #
+          # Definir los recursos solicitados y los límites
+          # de consumo de cada contenedor.
+          #
+          # Esta configuración permite administrar los recursos
+          # disponibles del clúster y será relevante para
+          # implementar el autoescalado mediante HPA.
+          resources:
+            # Recursos considerados por Kubernetes al decidir
+            # en qué nodo puede ejecutar el Pod.
+            requests:
+              # 100 millicores equivalen a 0,1 CPU.
+              cpu: "100m"
+
+              # Memoria solicitada para ejecutar el contenedor.
+              memory: "128Mi"
+
+            # Límites máximos de consumo del contenedor.
+            limits:
+              # 300 millicores equivalen a 0,3 CPU.
+              # Si supera este límite, su uso de CPU se restringe.
+              cpu: "300m"
+
+              # Si supera el límite de memoria, el contenedor
+              # puede ser terminado por falta de memoria (OOM).
+              memory: "256Mi"
+
+          # ==================================================
+          # LIVENESS PROBE
+          # ==================================================
+          #
+          # Comprueba si la aplicación continúa funcionando.
+          #
+          # Si la comprobación falla repetidamente, Kubernetes
+          # reinicia el contenedor para intentar recuperarlo.
+          livenessProbe:
+            httpGet:
+              # Endpoint de salud implementado en Flask.
+              path: /health
+
+              # Utilizar el puerto identificado como "http".
+              port: http
+
+            # Esperar 10 segundos antes de la primera comprobación.
+            initialDelaySeconds: 10
+
+            # Realizar la comprobación cada 15 segundos.
+            periodSeconds: 15
+
+            # Tiempo máximo de espera por cada respuesta.
+            timeoutSeconds: 3
+
+            # Reiniciar el contenedor después de tres
+            # comprobaciones consecutivas fallidas.
+            failureThreshold: 3
+
+          # ==================================================
+          # READINESS PROBE
+          # ==================================================
+          #
+          # Comprueba si la aplicación está preparada
+          # para recibir solicitudes HTTP.
+          #
+          # Si falla, Kubernetes considera el Pod no disponible
+          # para recibir tráfico normal a través del Service.
+          # A diferencia de Liveness, no reinicia el contenedor.
+          readinessProbe:
+            httpGet:
+              # Endpoint de disponibilidad implementado en Flask.
+              path: /ready
+
+              # Utilizar el puerto HTTP del contenedor.
+              port: http
+
+            # Esperar 5 segundos antes de la primera comprobación.
+            initialDelaySeconds: 5
+
+            # Comprobar la disponibilidad cada 5 segundos.
+            periodSeconds: 5
+
+            # Tiempo máximo de espera por cada respuesta.
+            timeoutSeconds: 3
+
+            # Considerar el Pod no disponible después
+            # de tres comprobaciones consecutivas fallidas.
+            failureThreshold: 3

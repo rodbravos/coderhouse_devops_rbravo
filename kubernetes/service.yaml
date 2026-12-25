@@ -1,0 +1,58 @@
+# ============================================================
+# SERVICE DE LA APLICACIÓN FLASK
+# ============================================================
+#
+# Proporciona un punto de acceso estable a los Pods de la
+# aplicación, independientemente de sus direcciones IP.
+#
+# Permite distribuir el tráfico entre las réplicas disponibles
+# y será utilizado posteriormente por el Ingress.
+# ============================================================
+
+# Versión de la API de Kubernetes utilizada por este recurso.
+apiVersion: v1
+
+# Tipo de recurso encargado de proporcionar acceso a los Pods.
+kind: Service
+
+metadata:
+  # Nombre del Service dentro del Namespace.
+  name: devops-demo
+
+  # Namespace donde se encuentran los Pods de la aplicación.
+  namespace: devops-demo
+
+  # Etiquetas utilizadas para identificar y agrupar el recurso.
+  labels:
+    app: devops-demo
+
+spec:
+  # ClusterIP proporciona una dirección IP interna estable.
+  #
+  # No expone directamente la aplicación hacia el exterior
+  # del clúster. Para ello utilizaremos posteriormente Ingress.
+  type: ClusterIP
+
+  # Identificar los Pods que recibirán las solicitudes.
+  #
+  # Estas etiquetas deben coincidir con las definidas
+  # en la plantilla de Pods del Deployment.
+  selector:
+    app: devops-demo
+
+  # Configuración de los puertos utilizados por el Service.
+  ports:
+    - name: http
+
+      # Puerto mediante el cual otros recursos del clúster
+      # podrán acceder a nuestra aplicación.
+      port: 80
+
+      # Puerto de destino dentro de los Pods.
+      #
+      # Utilizamos el nombre "http" definido en el Deployment,
+      # que corresponde al puerto 8000 de Gunicorn.
+      targetPort: http
+
+      # Protocolo de transporte utilizado para las solicitudes.
+      protocol: TCP
