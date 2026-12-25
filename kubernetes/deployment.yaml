@@ -30,12 +30,11 @@ metadata:
 
 # Especificación del estado deseado del Deployment.
 spec:
-  # Cantidad inicial de Pods que deben permanecer disponibles.
-  # Kubernetes intentará mantener siempre esta cantidad.
+  # La cantidad de réplicas es administrada automáticamente
+  # por Horizontal Pod Autoscaler mediante kubernetes/hpa.yaml.
   #
-  # Utilizamos dos réplicas para demostrar la recuperación
-  # de Pods, distribución de tráfico y posterior autoescalado.
-  replicas: 2
+  # No definimos replicas en el Deployment para evitar
+  # interferir con las decisiones de autoescalado.
 
   # Selector que identifica los Pods administrados
   # por este Deployment a través de su ReplicaSet.

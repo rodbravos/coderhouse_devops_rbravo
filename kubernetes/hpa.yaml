@@ -1,0 +1,60 @@
+# ============================================================
+# HORIZONTAL POD AUTOSCALER (HPA)
+# ============================================================
+#
+# Ajusta automáticamente la cantidad de réplicas de nuestra
+# aplicación según la utilización promedio de CPU.
+#
+# Utiliza las métricas proporcionadas por Metrics Server
+# para determinar si debe aumentar o reducir las réplicas.
+# ============================================================
+
+# Versión de la API de Kubernetes para autoescalado.
+apiVersion: autoscaling/v2
+
+# Tipo de recurso encargado del autoescalado horizontal.
+kind: HorizontalPodAutoscaler
+
+metadata:
+  # Nombre del recurso HPA.
+  name: devops-demo
+
+  # Namespace donde se encuentra el Deployment administrado.
+  namespace: devops-demo
+
+  labels:
+    app: devops-demo
+
+spec:
+  # Identificar el recurso cuya cantidad de réplicas
+  # será administrada automáticamente por HPA.
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: devops-demo
+
+  # Mantener al menos dos réplicas de la aplicación.
+  minReplicas: 2
+
+  # Limitar el autoescalado a cuatro réplicas para controlar
+  # el consumo de recursos del laboratorio local.
+  maxReplicas: 4
+
+  # Métricas utilizadas para tomar decisiones de autoescalado.
+  metrics:
+    - type: Resource
+
+      resource:
+        # Utilizar el consumo de CPU como indicador de demanda.
+        name: cpu
+
+        target:
+          # Calcular la utilización respecto al request
+          # de CPU definido en el Deployment.
+          type: Utilization
+
+          # Mantener una utilización promedio objetivo del 50%.
+          #
+          # Como cada contenedor solicita 100m de CPU,
+          # el objetivo corresponde a un promedio de 50m.
+          averageUtilization: 50

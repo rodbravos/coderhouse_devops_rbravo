@@ -1,0 +1,36 @@
+# ============================================================
+# METRICS SERVER
+# ============================================================
+#
+# Recopila las métricas de CPU y memoria de los nodos
+# y Pods del clúster Kubernetes.
+#
+# Estas métricas serán utilizadas por kubectl top
+# y por el Horizontal Pod Autoscaler (HPA).
+# ============================================================
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Manifiesto oficial con una versión fija para mantener
+# una instalación reproducible.
+resources:
+  - https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.9.2/components.yaml
+
+# Adaptación para nuestro clúster Kind local.
+patches:
+  - target:
+      kind: Deployment
+      name: metrics-server
+      namespace: kube-system
+
+    patch: |-
+      # Permitir la recopilación de métricas desde Kubelet
+      # sin verificar su certificado TLS.
+      #
+      # Esta excepción se utiliza exclusivamente para
+      # nuestro laboratorio local de aprendizaje.
+      # No debe utilizarse como configuración de producción.
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: "--kubelet-insecure-tls"
