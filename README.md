@@ -286,6 +286,258 @@ El clúster utiliza un único nodo, por lo que disponer de dos réplicas no prop
 
 La aplicación utiliza Horizontal Pod Autoscaler (HPA) para ajustar automáticamente la cantidad de réplicas según la utilización de CPU.
 
+## Monitoreo y observabilidad
+
+El proyecto incorpora una solución de monitoreo mediante Prometheus y Grafana, desplegada dentro del clúster Kubernetes local.
+
+La solución permite recopilar, consultar y visualizar métricas de consumo de recursos, observar el comportamiento del autoescalado horizontal y generar alertas ante condiciones de consumo elevado de CPU.
+
+### Componentes
+
+| Componente     | Versión              | Responsabilidad                                      |
+| -------------- | -------------------- | ---------------------------------------------------- |
+| Prometheus     | 3.13.7               | Recopilación, almacenamiento y consulta de métricas  |
+| Grafana        | 13.4.1               | Visualización de métricas y evaluación de alertas    |
+| Metrics Server | 0.9.2                | Métricas de recursos utilizadas por Kubernetes y HPA |
+| Kustomize      | Integrado en kubectl | Generación y aprovisionamiento de configuraciones    |
+
+Prometheus y Grafana se ejecutan dentro del namespace `monitoring`, mientras que Metrics Server se ejecuta en el namespace `kube-system`.
+
+### Estructura de archivos
+
+```text
+kubernetes/
+└── monitoring/
+    ├── namespace.yaml
+    ├── prometheus/
+    │   ├── configmap.yaml
+    │   ├── deployment.yaml
+    │   ├── rbac.yaml
+    │   └── service.yaml
+    └── grafana/
+        ├── configmap.yaml
+        ├── deployment.yaml
+        ├── kustomization.yaml
+        ├── service.yaml
+        ├── dashboards/
+        │   └── devops-demo-monitoring.json
+        ├── provisioning/
+        │   └── dashboards.yaml
+        └── alerting/
+            └── devops-demo-evaluation.yaml
+```
+
+### Instalación de Prometheus
+
+Configurar el acceso al clúster Kubernetes local:
+
+```bash
+export KUBECONFIG="$(pwd)/terraform/kubeconfig"
+```
+
+Crear el namespace de monitoreo:
+
+```bash
+kubectl apply -f kubernetes/monitoring/namespace.yaml
+```
+
+Desplegar Prometheus:
+
+```bash
+kubectl apply -f kubernetes/monitoring/prometheus/
+
+kubectl rollout status \
+  deployment/prometheus \
+  -n monitoring \
+  --timeout=420s
+```
+
+Habilitar el acceso local mediante port-forward:
+
+```bash
+kubectl port-forward \
+  -n monitoring \
+  service/prometheus 9090:9090
+```
+
+Interfaz web:
+
+- http://localhost:9090
+
+### Recopilación de métricas
+
+Prometheus recopila métricas cada 15 segundos desde dos targets:
+
+- `prometheus`: métricas internas del servidor Prometheus.
+- `kubernetes-resources`: métricas de recursos expuestas por el Kubelet.
+
+El acceso a las métricas de Kubernetes se realiza mediante una Service Account y permisos RBAC definidos en los manifiestos del proyecto.
+
+### Instalación de Grafana
+
+Antes de desplegar Grafana, generar las credenciales administrativas mediante un Secret de Kubernetes, únicamente si todavía no existe:
+
+```bash
+(
+  set -e
+
+  if ! kubectl get secret grafana-admin \
+    -n monitoring > /dev/null 2>&1; then
+
+    GRAFANA_PASSWORD="$(openssl rand -hex 24)"
+
+    kubectl create secret generic grafana-admin \
+      -n monitoring \
+      --from-literal=admin-user=admin \
+      --from-literal=admin-password="$GRAFANA_PASSWORD"
+
+    unset GRAFANA_PASSWORD
+  fi
+)
+```
+
+Las credenciales administrativas no se almacenan en el repositorio Git.
+
+Desplegar Grafana mediante Kustomize:
+
+```bash
+kubectl apply -k kubernetes/monitoring/grafana
+
+kubectl rollout status \
+  deployment/grafana \
+  -n monitoring \
+  --timeout=420s
+```
+
+Habilitar el acceso local en una terminal independiente:
+
+```bash
+kubectl port-forward \
+  -n monitoring \
+  service/grafana 3000:3000
+```
+
+Interfaz web:
+
+- http://localhost:3000
+
+Grafana utiliza una fuente de datos Prometheus aprovisionada automáticamente mediante un ConfigMap.
+
+La comunicación entre Grafana y Prometheus se realiza mediante el Service interno de Kubernetes:
+
+```text
+http://prometheus.monitoring.svc.cluster.local:9090
+```
+
+### Dashboard de monitoreo
+
+El dashboard `DevOps Demo App — Monitoring` permite visualizar las
+siguientes métricas:
+
+| Panel               | Descripción                                    |
+| ------------------- | ---------------------------------------------- |
+| Targets disponibles | Porcentaje de targets recopilados exitosamente |
+| Pods monitorizados  | Cantidad de Pods con métricas de recursos      |
+| CPU por Pod         | Consumo individual de CPU en millicores        |
+| Memoria por Pod     | Consumo individual de memoria en MiB           |
+| CPU total           | Consumo agregado de CPU de la aplicación       |
+| Memoria total       | Consumo agregado de memoria de la aplicación   |
+
+El dashboard se encuentra versionado en formato JSON Classic y se aprovisiona automáticamente mediante ConfigMaps y Kustomize.
+
+- Actualización automática: 30 segundos.
+- Intervalo de visualización predeterminado: últimos 15 minutos.
+- Fuente de datos: Prometheus.
+- Namespace monitorizado: `devops-demo`.
+
+El repositorio Git constituye la fuente de verdad de la configuración del dashboard.
+
+### Grafana Alerting
+
+Se implementó una regla de alerta administrada por Grafana para detectar consumo elevado de CPU en los Pods de la aplicación.
+
+| Parámetro               | Configuración                          |
+| ----------------------- | -------------------------------------- |
+| Nombre                  | DevOps Demo — CPU elevada              |
+| Grupo de evaluación     | devops-demo-evaluation                 |
+| Umbral                  | Superior a 100 millicores de CPU total |
+| Intervalo de evaluación | 30 segundos                            |
+| Período pendiente       | 1 minuto                               |
+| Severidad               | warning                                |
+| Entorno                 | local                                  |
+| Aplicación              | devops-demo                            |
+
+La consulta PromQL utilizada por la alerta es:
+
+```promql
+sum(
+  rate(
+    pod_cpu_usage_seconds_total{
+      job="kubernetes-resources",
+      namespace="devops-demo"
+    }[2m]
+  )
+) * 1000
+```
+
+La regla permite identificar las siguientes transiciones:
+
+- Normal: el consumo permanece bajo el umbral.
+- Pending: el consumo supera el umbral durante el período de evaluación.
+- Firing: el consumo supera el umbral durante el período pendiente configurado.
+- Normal: recuperación posterior a la reducción del consumo.
+
+La configuración de alertas se encuentra versionada en YAML y se aprovisiona automáticamente durante el despliegue de Grafana.
+
+La validación se realiza dentro de Grafana, sin configurar servicios externos de notificación.
+
+### Prueba de carga y validación
+
+Se realizó una prueba de carga HTTP sobre el endpoint `/api/info` utilizando Python y ocho clientes concurrentes.
+
+| Indicador                        |       Resultado |
+| -------------------------------- | --------------: |
+| Duración configurada             |    180 segundos |
+| Duración efectiva                | 180,17 segundos |
+| Solicitudes realizadas           |          40.120 |
+| Solicitudes exitosas             |          40.120 |
+| Solicitudes fallidas             |               0 |
+| Porcentaje de éxito              |           100 % |
+| Solicitudes exitosas por segundo |          222,68 |
+| Máximo de réplicas observado     |               4 |
+
+Durante las pruebas se verificó el incremento del consumo de CPU, la creación de réplicas mediante HPA, la visualización de métricas en Grafana y la activación de la regla de alerta.
+
+Posteriormente, se comprobó la recuperación del estado de alerta y la reducción de réplicas mediante el autoescalado horizontal.
+
+### Estabilidad de los componentes
+
+Prometheus y Grafana incorporan tres mecanismos de comprobación de estado administrados por Kubernetes:
+
+- Startup Probe: permite completar la inicialización del servicio antes de habilitar las demás comprobaciones.
+- Readiness Probe: determina si el contenedor está preparado para recibir tráfico.
+- Liveness Probe: permite detectar fallos persistentes y reiniciar el contenedor cuando corresponde.
+
+Los tiempos de comprobación fueron ajustados después de identificar reinicios asociados a fallos de las sondas en el entorno local.
+
+Durante la validación posterior a los ajustes, ambos componentes se encontraban operativos y sin reinicios en sus nuevos Pods.
+
+### Consideraciones y limitaciones
+
+La solución está orientada a un laboratorio académico ejecutado localmente mediante Docker, Terraform y Kind.
+
+- Prometheus utiliza una retención temporal de métricas de 24 horas.
+- Prometheus y Grafana utilizan almacenamiento efímero mediante volúmenes `emptyDir`.
+- Los datos locales se conservan durante reinicios del contenedor dentro del mismo Pod, pero pueden perderse al reemplazar el Pod.
+- Los dashboards, fuentes de datos y alertas pueden reconstruirse mediante los archivos versionados en Git.
+- El acceso a las interfaces de monitoreo se realiza mediante port-forward local.
+- No se utilizan servicios de monitoreo en la nube.
+- No se implementa alta disponibilidad del sistema de monitoreo.
+- Las notificaciones externas de alertas quedan fuera del alcance del laboratorio.
+- Las métricas recopiladas corresponden al consumo de recursos y al estado de los targets, no a métricas funcionales completas de la aplicación Flask.
+
+En un entorno productivo sería necesario evaluar almacenamiento persistente, mayor disponibilidad, seguridad de las comunicaciones, gestión centralizada de secretos y servicios de notificación.
+
 ### Metrics Server
 
 Metrics Server recopila las métricas de CPU y memoria de los nodos y Pods del clúster Kubernetes.

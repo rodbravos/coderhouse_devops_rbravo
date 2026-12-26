@@ -1,0 +1,16 @@
+# ============================================================
+# NAMESPACE DE MONITOREO
+# ============================================================
+#
+# Agrupa los componentes de monitoreo y observabilidad,
+# separándolos lógicamente de los recursos de la aplicación.
+# ============================================================
+
+apiVersion: v1
+kind: Namespace
+
+metadata:
+  name: monitoring
+
+  labels:
+    project: coderhouse-devops

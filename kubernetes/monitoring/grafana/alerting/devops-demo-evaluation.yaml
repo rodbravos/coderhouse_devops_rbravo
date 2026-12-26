@@ -1,0 +1,89 @@
+# ============================================================
+# REGLA DE ALERTA: CONSUMO ELEVADO DE CPU
+# ============================================================
+#
+# Regla administrada por Grafana y exportada desde su
+# interfaz grafica para permitir su aprovisionamiento
+# automatico mediante Kubernetes.
+#
+# Fuente de datos: Prometheus.
+# Metrica: consumo total de CPU de los Pods de Flask.
+# Umbral: superior a 100 millicores.
+# Intervalo de evaluacion: 30 segundos.
+# Periodo pendiente: 1 minuto.
+#
+# Las notificaciones externas no forman parte del
+# alcance de este laboratorio local.
+# ============================================================
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: devops-demo-evaluation
+    folder: DevOps Demo
+    interval: 30s
+    rules:
+      - uid: ag8eloy0q0tmoc
+        title: DevOps Demo — CPU elevada
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: |-
+                sum(
+                  rate(
+                    pod_cpu_usage_seconds_total{
+                      job="kubernetes-resources",
+                      namespace="devops-demo"
+                    }[2m]
+                  )
+                ) * 1000
+              instant: true
+              intervalMs: 1000
+              legendFormat: __auto
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: C
+            queryType: expression
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 100
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
+        noDataState: NoData
+        execErrState: Error
+        for: 1m
+        annotations:
+          description: El consumo total de CPU de los Pods de la aplicación DevOps Demo ha superado los 100 millicores durante al menos un minuto.
+          summary: Consumo elevado de CPU en DevOps Demo App.
+        labels:
+          application: devops-demo
+          environment: local
+          severity: warning
+        isPaused: false
+        notification_settings:
+          receiver: empty

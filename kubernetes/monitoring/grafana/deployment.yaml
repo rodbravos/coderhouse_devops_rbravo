@@ -1,0 +1,191 @@
+# ============================================================
+# DEPLOYMENT DE GRAFANA
+# ============================================================
+#
+# Ejecuta la plataforma de visualización utilizada para
+# consultar métricas y construir dashboards de monitoreo.
+# ============================================================
+
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: grafana
+  namespace: monitoring
+
+  labels:
+    app: grafana
+
+spec:
+  # Una réplica es suficiente para el laboratorio.
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: grafana
+
+  template:
+    metadata:
+      labels:
+        app: grafana
+
+    spec:
+      # Grafana no necesita consultar directamente
+      # la API de Kubernetes.
+      automountServiceAccountToken: false
+
+      # Ejecutar el proceso sin privilegios de root.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 472
+        runAsGroup: 472
+        fsGroup: 472
+
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: grafana
+
+          # Versión fija para mantener una instalación reproducible.
+          image: grafana/grafana:13.4.1
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+
+          env:
+            # Recuperar el usuario administrador desde el Secret.
+            - name: GF_SECURITY_ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: grafana-admin
+                  key: admin-user
+
+            # Recuperar la contraseña sin declararla en el manifiesto.
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: grafana-admin
+                  key: admin-password
+
+            # Impedir el acceso sin autenticación.
+            - name: GF_AUTH_ANONYMOUS_ENABLED
+              value: "false"
+
+            # Impedir el registro público de usuarios.
+            - name: GF_USERS_ALLOW_SIGN_UP
+              value: "false"
+
+            # Deshabilitar el envío de estadísticas de uso.
+            - name: GF_ANALYTICS_REPORTING_ENABLED
+              value: "false"
+
+            # Evitar actualizaciones automáticas de plugins
+            # durante el inicio del laboratorio.
+            - name: GF_PLUGINS_PREINSTALL_AUTO_UPDATE
+              value: "false"
+
+          securityContext:
+            allowPrivilegeEscalation: false
+
+            capabilities:
+              drop:
+                - ALL
+
+          # Controlar el consumo de recursos del laboratorio.
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+          # Permitir que Grafana complete la inicializacion
+          # de su base de datos, plugins y provisioning.
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+
+          # Detectar fallos persistentes de Grafana.
+          # Tolerar demoras temporales del entorno local
+          # antes de reiniciar el contenedor.
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            periodSeconds: 20
+            timeoutSeconds: 10
+            failureThreshold: 5
+
+          # Verificar que Grafana pueda recibir solicitudes.
+          # Un fallo retira temporalmente el Pod del Service,
+          # sin provocar el reinicio del contenedor.
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          volumeMounts:
+            # Almacenamiento de la base de datos interna.
+            - name: data
+              mountPath: /var/lib/grafana
+
+            # Configuración automática de fuentes de datos.
+            - name: datasources
+              mountPath: /etc/grafana/provisioning/datasources
+              readOnly: true
+
+            # Configuracion del proveedor de dashboards.
+            - name: dashboard-provider
+              mountPath: /etc/grafana/provisioning/dashboards
+              readOnly: true
+
+            # Archivos JSON de los dashboards versionados.
+            - name: dashboard-files
+              mountPath: /etc/grafana/dashboards
+              readOnly: true
+
+            # Montar las reglas de alerta para permitir
+            # su aprovisionamiento automatico en Grafana.
+            - name: grafana-alerting-rules
+              mountPath: /etc/grafana/provisioning/alerting
+              readOnly: true
+
+      volumes:
+        # Almacenamiento temporal para el laboratorio.
+        - name: data
+          emptyDir:
+            sizeLimit: 1Gi
+
+        # Configuración administrada mediante ConfigMap.
+        - name: datasources
+          configMap:
+            name: grafana-datasources
+
+        # Configuracion de aprovisionamiento de dashboards.
+        - name: dashboard-provider
+          configMap:
+            name: grafana-dashboard-provider
+
+        # Definiciones JSON generadas mediante Kustomize.
+        - name: dashboard-files
+          configMap:
+            name: grafana-dashboard-files
+
+        # ConfigMap generado por Kustomize que contiene
+        # las reglas de alerta administradas mediante Git.
+        - name: grafana-alerting-rules
+          configMap:
+            name: grafana-alerting-rules

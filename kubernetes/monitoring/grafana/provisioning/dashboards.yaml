@@ -1,0 +1,33 @@
+# ============================================================
+# APROVISIONAMIENTO AUTOMATICO DE DASHBOARDS
+# ============================================================
+#
+# Define como Grafana debe cargar los dashboards
+# administrados mediante archivos de configuracion.
+# ============================================================
+
+apiVersion: 1
+
+providers:
+  - name: devops-dashboards
+
+    # Organizacion predeterminada de Grafana.
+    orgId: 1
+
+    # Obtener los dashboards desde archivos locales.
+    type: file
+
+    # Eliminar dashboards si se retira su archivo de origen.
+    disableDeletion: false
+
+    # Mantener el repositorio Git como fuente de verdad.
+    # Impedir guardar cambios directamente desde la interfaz.
+    allowUiUpdates: false
+
+    # Revisar cambios en los archivos cada 30 segundos.
+    updateIntervalSeconds: 30
+
+    options:
+      # Directorio que contiene los dashboards JSON
+      # dentro del contenedor Grafana.
+      path: /etc/grafana/dashboards

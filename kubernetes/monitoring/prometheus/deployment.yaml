@@ -1,0 +1,128 @@
+# ============================================================
+# DEPLOYMENT DE PROMETHEUS
+# ============================================================
+#
+# Ejecuta el servidor encargado de recopilar, almacenar
+# y consultar las métricas del laboratorio.
+# ============================================================
+
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: prometheus
+  namespace: monitoring
+
+  labels:
+    app: prometheus
+
+spec:
+  # Una réplica es suficiente para el laboratorio local.
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: prometheus
+
+  template:
+    metadata:
+      labels:
+        app: prometheus
+
+    spec:
+      # Identidad con los permisos de lectura de métricas.
+      serviceAccountName: prometheus
+
+      # Ejecutar Prometheus sin privilegios de root y permitir
+      # la escritura en el volumen de almacenamiento.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+
+      containers:
+        - name: prometheus
+
+          # Versión fija para reproducir la instalación.
+          image: prom/prometheus:v3.13.7
+          imagePullPolicy: IfNotPresent
+
+          args:
+            # Archivo de configuración proporcionado
+            # mediante el ConfigMap.
+            - "--config.file=/etc/prometheus/prometheus.yml"
+
+            # Directorio de almacenamiento de métricas.
+            - "--storage.tsdb.path=/prometheus"
+
+            # Limitar el historial necesario para el trabajo.
+            - "--storage.tsdb.retention.time=24h"
+
+          ports:
+            - name: http
+              containerPort: 9090
+              protocol: TCP
+
+          # Recursos iniciales del laboratorio.
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+          # Permitir que Prometheus complete la inicializacion
+          # de su almacenamiento TSDB y la recuperacion del WAL.
+          startupProbe:
+            httpGet:
+              path: /-/ready
+              port: 9090
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+
+          # Detectar fallos persistentes del servidor.
+          # Evitar reinicios ante demoras temporales
+          # provocadas por el entorno local.
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: 9090
+            periodSeconds: 20
+            timeoutSeconds: 10
+            failureThreshold: 5
+
+          # Verificar que Prometheus este preparado
+          # para recibir y responder consultas.
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: 9090
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          volumeMounts:
+            # Configuración administrada por Kubernetes.
+            - name: config
+              mountPath: /etc/prometheus
+              readOnly: true
+
+            # Almacenamiento local de las métricas.
+            - name: data
+              mountPath: /prometheus
+
+      volumes:
+        - name: config
+
+          configMap:
+            name: prometheus-config
+
+        # Almacenamiento temporal destinado al laboratorio.
+        - name: data
+
+          emptyDir:
+            sizeLimit: 1Gi
