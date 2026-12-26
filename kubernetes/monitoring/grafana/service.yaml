@@ -1,0 +1,35 @@
+# ============================================================
+# SERVICE DE GRAFANA
+# ============================================================
+#
+# Proporciona un punto de acceso interno estable al servidor
+# Grafana sin exponerlo directamente fuera del clúster.
+# ============================================================
+
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: grafana
+  namespace: monitoring
+
+  labels:
+    app: grafana
+
+spec:
+  # Mantener el acceso dentro del clúster.
+  type: ClusterIP
+
+  selector:
+    app: grafana
+
+  ports:
+    - name: http
+
+      # Puerto utilizado por los clientes.
+      port: 3000
+
+      # Puerto HTTP definido en el Deployment.
+      targetPort: http
+
+      protocol: TCP

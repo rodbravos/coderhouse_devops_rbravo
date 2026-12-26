@@ -1,0 +1,46 @@
+# ============================================================
+# CONFIGURACIÓN DE FUENTES DE DATOS DE GRAFANA
+# ============================================================
+#
+# Configura automáticamente Prometheus como fuente de datos
+# para consultar las métricas del clúster Kubernetes.
+# ============================================================
+
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: grafana-datasources
+  namespace: monitoring
+
+data:
+  prometheus.yaml: |
+    apiVersion: 1
+
+    datasources:
+      # Fuente de datos utilizada por nuestros dashboards.
+      - name: Prometheus
+
+        # Identificador estable para referenciar la fuente
+        # de datos desde los dashboards.
+        uid: prometheus
+
+        type: prometheus
+
+        # Las consultas se realizan desde el servidor Grafana.
+        access: proxy
+
+        # Dirección interna del Service de Prometheus.
+        url: http://prometheus.monitoring.svc.cluster.local:9090
+
+        # Utilizar Prometheus como fuente predeterminada.
+        isDefault: true
+
+        # Mantener la configuración administrada mediante código.
+        editable: false
+
+        jsonData:
+          httpMethod: POST
+
+          # Intervalo de recopilación configurado en Prometheus.
+          timeInterval: 15s

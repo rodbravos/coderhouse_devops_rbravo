@@ -1,0 +1,52 @@
+# ============================================================
+# CONFIGURACIÓN DE PROMETHEUS
+# ============================================================
+#
+# Define la frecuencia de recopilación y los componentes
+# desde los cuales Prometheus obtendrá las métricas.
+# ============================================================
+
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: prometheus-config
+  namespace: monitoring
+
+data:
+  prometheus.yml: |
+    global:
+      # Frecuencia de recopilación de métricas.
+      scrape_interval: 15s
+
+      # Frecuencia de evaluación de reglas.
+      evaluation_interval: 15s
+
+    scrape_configs:
+      # Recopilar las métricas del propio Prometheus.
+      - job_name: prometheus
+
+        static_configs:
+          - targets:
+              - localhost:9090
+
+      # Recopilar métricas de CPU y memoria de Kubernetes.
+      - job_name: kubernetes-resources
+
+        scheme: https
+        metrics_path: /metrics/resource
+
+        # Descubrir automáticamente los nodos del clúster.
+        kubernetes_sd_configs:
+          - role: node
+
+        # Utilizar la identidad asignada al Pod.
+        authorization:
+          credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+
+        # Excepción para los certificados de Kubelet
+        # utilizados en nuestro laboratorio Kind local.
+        #
+        # No debe utilizarse en producción.
+        tls_config:
+          insecure_skip_verify: true

@@ -1,0 +1,37 @@
+# ============================================================
+# CONFIGURACION KUSTOMIZE DE GRAFANA
+# ============================================================
+#
+# Agrupa los manifiestos de Grafana y genera ConfigMaps
+# desde los archivos de configuracion del repositorio.
+# ============================================================
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Namespace donde se despliegan los recursos.
+namespace: monitoring
+
+# Manifiestos principales de Grafana.
+resources:
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+
+# Generar ConfigMaps utilizando archivos existentes.
+configMapGenerator:
+  # Configuracion del proveedor de dashboards.
+  - name: grafana-dashboard-provider
+    files:
+      - provisioning/dashboards.yaml
+
+  # Definicion JSON del dashboard.
+  - name: grafana-dashboard-files
+    files:
+      - dashboards/devops-demo-monitoring.json
+
+  # Generar un ConfigMap con las reglas de alerta
+  # que Grafana debe cargar automaticamente.
+  - name: grafana-alerting-rules
+    files:
+      - alerting/devops-demo-evaluation.yaml
