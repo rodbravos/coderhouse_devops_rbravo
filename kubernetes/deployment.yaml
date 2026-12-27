@@ -55,13 +55,31 @@ spec:
 
     # Especificación de los contenedores que ejecutará cada Pod.
     spec:
+      # ==================================================
+      # SEGURIDAD DEL POD
+      # ==================================================
+
+      # Garantizar que los contenedores no se ejecuten
+      # con privilegios de root.
+      securityContext:
+        runAsNonRoot: true
+
+        # Utilizar el usuario y grupo definidos
+        # en nuestra imagen Docker.
+        runAsUser: 10001
+        runAsGroup: 10001
+
+        # Permitir que el grupo de la aplicación
+        # pueda escribir en los volúmenes autorizados.
+        fsGroup: 10001
+
       containers:
         # Nombre del contenedor dentro del Pod.
         - name: flask
 
           # Imagen Docker de nuestra aplicación optimizada,
           # publicada previamente en el Registry local.
-          image: localhost:5001/coderhouse-devops:0.1.0
+          image: localhost:5001/coderhouse-devops:0.1.0-security.1
 
           # Consultar el Registry cada vez que se inicia
           # un contenedor para resolver la imagen indicada.
@@ -69,6 +87,21 @@ spec:
           # Si las capas correspondientes ya existen en el nodo,
           # Kubernetes puede reutilizarlas.
           imagePullPolicy: Always
+
+          # ==================================================
+          # SEGURIDAD DEL CONTENEDOR
+          # ==================================================
+
+          # Impedir modificaciones en el sistema de archivos
+          # raíz del contenedor durante su ejecución.
+          securityContext:
+            # Impedir modificaciones en el sistema de
+            # archivos raíz del contenedor.
+            readOnlyRootFilesystem: true
+
+            # Impedir que los procesos del contenedor
+            # adquieran privilegios adicionales.
+            allowPrivilegeEscalation: false
 
           # Puerto en el que Gunicorn escucha las solicitudes HTTP.
           #
@@ -176,3 +209,28 @@ spec:
             # Considerar el Pod no disponible después
             # de tres comprobaciones consecutivas fallidas.
             failureThreshold: 3
+
+          # ==================================================
+          # MONTAJE DE VOLÚMENES
+          # ==================================================
+
+          # Proporcionar un directorio con permisos de escritura
+          # para los archivos temporales utilizados por Gunicorn.
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+
+      # ==================================================
+      # VOLÚMENES DEL POD
+      # ==================================================
+
+      # Almacenamiento temporal independiente del sistema
+      # de archivos raíz de la imagen.
+      volumes:
+        - name: tmp
+          emptyDir:
+            # Utilizar memoria para los archivos temporales.
+            medium: Memory
+
+            # Limitar el almacenamiento temporal por Pod.
+            sizeLimit: 32Mi

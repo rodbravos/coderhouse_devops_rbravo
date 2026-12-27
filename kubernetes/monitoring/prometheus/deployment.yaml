@@ -48,6 +48,19 @@ spec:
           image: prom/prometheus:v3.13.7
           imagePullPolicy: IfNotPresent
 
+          # ==================================================
+          # SEGURIDAD DEL CONTENEDOR
+          # ==================================================
+
+          securityContext:
+            # Proteger el sistema de archivos raíz.
+            # Las métricas se almacenan en un volumen dedicado.
+            readOnlyRootFilesystem: true
+
+            # Impedir que los procesos del contenedor
+            # adquieran privilegios adicionales.
+            allowPrivilegeEscalation: false
+
           args:
             # Archivo de configuración proporcionado
             # mediante el ConfigMap.

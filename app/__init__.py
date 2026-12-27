@@ -26,4 +26,29 @@ def create_app():
 
     app.register_blueprint(main)
 
+    # Incorporar cabeceras de seguridad a todas las respuestas
+    # generadas por la aplicación, incluyendo páginas de error.
+    @app.after_request
+    def add_security_headers(response):
+        # Restringir los recursos que puede cargar el navegador.
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'none'; "
+            "style-src 'self'; "
+            "img-src 'self'; "
+            "script-src 'none'; "
+            "object-src 'none'; "
+            "base-uri 'none'; "
+            "frame-ancestors 'none'; "
+            "form-action 'none'"
+        )
+
+        # Impedir que la aplicación sea incorporada en frames.
+        response.headers["X-Frame-Options"] = "DENY"
+
+        # Impedir que el navegador interprete un contenido
+        # utilizando un tipo MIME diferente al declarado.
+        response.headers["X-Content-Type-Options"] = "nosniff"
+
+        return response
+
     return app
