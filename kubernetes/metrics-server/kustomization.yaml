@@ -34,3 +34,16 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/args/-
         value: "--kubelet-insecure-tls"
+
+      # Aumentar la tolerancia de las sondas de salud
+      # ante demoras transitorias del entorno local.
+      #
+      # Mantener las comprobaciones activas sin provocar
+      # reinicios innecesarios por tiempos de espera breves.
+      - op: add
+        path: /spec/template/spec/containers/0/livenessProbe/timeoutSeconds
+        value: 5
+
+      - op: add
+        path: /spec/template/spec/containers/0/readinessProbe/timeoutSeconds
+        value: 5

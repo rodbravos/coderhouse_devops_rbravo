@@ -91,9 +91,9 @@ docker build -t coderhouse-devops:optimized .
 REGISTRY="$(terraform -chdir=terraform output -raw registry_address)"
 
 docker tag coderhouse-devops:optimized \
-  "${REGISTRY}/coderhouse-devops:0.1.0"
+  "${REGISTRY}/coderhouse-devops:0.1.0-security.1"
 
-docker push "${REGISTRY}/coderhouse-devops:0.1.0"
+docker push "${REGISTRY}/coderhouse-devops:0.1.0-security.1"
 ```
 
 ### Validación de infraestructura
@@ -182,7 +182,7 @@ para facilitar su comprensión y mantenimiento.
 
 - Infraestructura aprovisionada mediante Terraform.
 - Integración del Registry local con Kubernetes configurada.
-- Imagen `localhost:5001/coderhouse-devops:0.1.0` publicada.
+- Imagen `localhost:5001/coderhouse-devops:0.1.0-security.1` publicada.
 - Clúster Kubernetes disponible.
 
 ### Desplegar la aplicación
@@ -285,6 +285,109 @@ El clúster utiliza un único nodo, por lo que disponer de dos réplicas no prop
 ## Autoescalado horizontal en Kubernetes
 
 La aplicación utiliza Horizontal Pod Autoscaler (HPA) para ajustar automáticamente la cantidad de réplicas según la utilización de CPU.
+
+### Metrics Server
+
+Metrics Server recopila las métricas de CPU y memoria de los nodos y Pods del clúster Kubernetes.
+
+Estas métricas permiten consultar el consumo de recursos mediante kubectl top y tomar decisiones de autoescalado.
+
+Se utiliza Metrics Server 0.9.2, instalado mediante manifiestos oficiales y Kustomize.
+
+### Instalación de Metrics Server
+
+Desde la raíz del repositorio:
+
+```bash
+export KUBECONFIG="$(terraform -chdir=terraform output -raw cluster_kubeconfig_path)"
+
+kubectl apply -k kubernetes/metrics-server
+
+kubectl rollout status deployment/metrics-server \
+  -n kube-system --timeout=180s
+```
+
+Validar la disponibilidad de las métricas:
+
+```bash
+kubectl get apiservice v1beta1.metrics.k8s.io
+
+kubectl top nodes
+
+kubectl top pods -n devops-demo
+```
+
+### Configuración del HPA
+
+| Parámetro                              | Valor        |
+| -------------------------------------- | ------------ |
+| Deployment administrado                | devops-demo  |
+| Réplicas mínimas                       | 2            |
+| Réplicas máximas                       | 4            |
+| Métrica                                | CPU          |
+| Utilización objetivo                   | 50%          |
+| CPU solicitada por contenedor          | 100m         |
+| Ventana de estabilización de reducción | 300 segundos |
+
+La utilización objetivo se calcula respecto al request de CPU definido en el Deployment.
+
+La propiedad replicas no se declara en el manifiesto del Deployment para evitar interferir con las decisiones del controlador HPA durante futuros despliegues.
+
+### Implementación del autoescalado
+
+Con el Deployment y Metrics Server disponibles:
+
+```bash
+kubectl apply -f kubernetes/hpa.yaml
+
+kubectl get hpa -n devops-demo
+
+kubectl describe hpa devops-demo -n devops-demo
+```
+
+Para observar los cambios de réplicas:
+
+```bash
+kubectl get hpa -n devops-demo --watch
+```
+
+### Resultados de la prueba de carga
+
+Se realizó una prueba HTTP concurrente utilizando la biblioteca estándar de Python, enviando solicitudes al endpoint /api/info mediante Ingress.
+
+| Indicador               | Resultado       |
+| ----------------------- | --------------- |
+| Clientes concurrentes   | 8               |
+| Duración real           | 120,03 segundos |
+| Solicitudes totales     | 28.043          |
+| Solicitudes exitosas    | 28.043          |
+| Solicitudes fallidas    | 0               |
+| Solicitudes por segundo | 233,64          |
+| Tasa de éxito           | 100%            |
+
+Durante la prueba se comprobó exitosamente el aumento automático de dos a cuatro réplicas y su posterior reducción a dos réplicas al disminuir la demanda.
+
+Ambas operaciones fueron confirmadas mediante eventos SuccessfulRescale registrados por Kubernetes.
+
+### Relación con FinOps
+
+El autoescalado permite adaptar los recursos solicitados por la aplicación según la demanda.
+
+| Recurso            | 2 réplicas | 4 réplicas |
+| ------------------ | ---------- | ---------- |
+| CPU solicitada     | 200m       | 400m       |
+| Límite de CPU      | 600m       | 1200m      |
+| Memoria solicitada | 256 MiB    | 512 MiB    |
+| Límite de memoria  | 512 MiB    | 1024 MiB   |
+
+La reducción de cuatro a dos réplicas disminuye en un
+50% los recursos solicitados respecto a la escala máxima.
+
+### Consideraciones del laboratorio
+
+La instalación de Metrics Server utiliza la opción --kubelet-insecure-tls para permitir la recopilación de métricas en el clúster Kind local.
+
+Esta excepción de seguridad está destinada únicamente al laboratorio académico y no debe utilizarse en producción.
 
 ## Monitoreo y observabilidad
 
@@ -538,108 +641,107 @@ La solución está orientada a un laboratorio académico ejecutado localmente me
 
 En un entorno productivo sería necesario evaluar almacenamiento persistente, mayor disponibilidad, seguridad de las comunicaciones, gestión centralizada de secretos y servicios de notificación.
 
-### Metrics Server
+## Seguridad - DevSecOps
 
-Metrics Server recopila las métricas de CPU y memoria de los nodos y Pods del clúster Kubernetes.
+Para incorporar controles de seguridad al proyecto se utilizaron dos herramientas:
 
-Estas métricas permiten consultar el consumo de recursos mediante kubectl top y tomar decisiones de autoescalado.
+- **Semgrep (SAST):** análisis estático del código de la aplicación y de los archivos de infraestructura.
+- **OWASP ZAP (DAST):** análisis dinámico de seguridad sobre la aplicación desplegada.
 
-Se utiliza Metrics Server 0.9.2, instalado mediante manifiestos oficiales y Kustomize.
+Ambas herramientas se ejecutan mediante contenedores Docker, sin necesidad de instalarlas directamente en el equipo.
 
-### Instalación de Metrics Server
+### Análisis SAST
 
-Desde la raíz del repositorio:
-
-```bash
-export KUBECONFIG="$(terraform -chdir=terraform output -raw cluster_kubeconfig_path)"
-
-kubectl apply -k kubernetes/metrics-server
-
-kubectl rollout status deployment/metrics-server \
-  -n kube-system --timeout=180s
-```
-
-Validar la disponibilidad de las métricas:
+Para ejecutar el análisis:
 
 ```bash
-kubectl get apiservice v1beta1.metrics.k8s.io
-
-kubectl top nodes
-
-kubectl top pods -n devops-demo
+./scripts/run-sast.sh
 ```
 
-### Configuración del HPA
+Durante esta etapa se analizaron los archivos Python, las plantillas HTML, los Dockerfiles y las configuraciones de Terraform y Kubernetes.
 
-| Parámetro                              | Valor        |
-| -------------------------------------- | ------------ |
-| Deployment administrado                | devops-demo  |
-| Réplicas mínimas                       | 2            |
-| Réplicas máximas                       | 4            |
-| Métrica                                | CPU          |
-| Utilización objetivo                   | 50%          |
-| CPU solicitada por contenedor          | 100m         |
-| Ventana de estabilización de reducción | 300 segundos |
+Se aplicaron mejoras de seguridad relacionadas con:
 
-La utilización objetivo se calcula respecto al request de CPU definido en el Deployment.
+- Ejecución de contenedores mediante usuarios no privilegiados.
+- Sistemas de archivos raíz de solo lectura.
+- Restricción de la escalación de privilegios.
+- Uso de volúmenes autorizados para archivos temporales y datos.
 
-La propiedad replicas no se declara en el manifiesto del Deployment para evitar interferir con las decisiones del controlador HPA durante futuros despliegues.
+El análisis final obtuvo los siguientes resultados:
 
-### Implementación del autoescalado
+| Análisis                 | Archivos | Hallazgos |
+| ------------------------ | -------: | --------: |
+| Aplicación               |        3 |         0 |
+| Infraestructura          |       33 |         0 |
+| Dockerfile de referencia |        1 |         0 |
+| Total                    |       37 |         0 |
 
-Con el Deployment y Metrics Server disponibles:
+Los reportes se generan en `reports/semgrep/automated/`.
+
+### Análisis DAST
+
+Para ejecutar el análisis sobre la aplicación desplegada en Kubernetes:
 
 ```bash
-kubectl apply -f kubernetes/hpa.yaml
-
-kubectl get hpa -n devops-demo
-
-kubectl describe hpa devops-demo -n devops-demo
+./scripts/run-dast.sh
 ```
 
-Para observar los cambios de réplicas:
+El análisis inicial de OWASP ZAP identificó cuatro hallazgos relacionados con las cabeceras HTTP.
 
-```bash
-kubectl get hpa -n devops-demo --watch
-```
+Se implementaron las siguientes correcciones:
 
-### Resultados de la prueba de carga
+- Content-Security-Policy (CSP).
+- X-Frame-Options.
+- X-Content-Type-Options.
+- Ocultamiento de la versión de NGINX.
 
-Se realizó una prueba HTTP concurrente utilizando la biblioteca estándar de Python, enviando solicitudes al endpoint /api/info mediante Ingress.
+Después de aplicar las correcciones, se construyó y desplegó una nueva imagen Docker con la etiqueta `0.1.0-security.1`.
 
-| Indicador               | Resultado       |
-| ----------------------- | --------------- |
-| Clientes concurrentes   | 8               |
-| Duración real           | 120,03 segundos |
-| Solicitudes totales     | 28.043          |
-| Solicitudes exitosas    | 28.043          |
-| Solicitudes fallidas    | 0               |
-| Solicitudes por segundo | 233,64          |
-| Tasa de éxito           | 100%            |
+| Indicador                 | Antes | Después |
+| ------------------------- | ----: | ------: |
+| Hallazgos de riesgo alto  |     0 |       0 |
+| Hallazgos de riesgo medio |     2 |       0 |
+| Hallazgos de riesgo bajo  |     2 |       0 |
+| Total de hallazgos        |     4 |       0 |
+| URLs reportadas           |    10 |      10 |
 
-Durante la prueba se comprobó exitosamente el aumento automático de dos a cuatro réplicas y su posterior reducción a dos réplicas al disminuir la demanda.
+Los reportes se generan en `reports/zap/automated/`.
 
-Ambas operaciones fueron confirmadas mediante eventos SuccessfulRescale registrados por Kubernetes.
+### Análisis activo complementario
 
-### Relación con FinOps
+También se realizó un Full Scan de OWASP ZAP con recursos y duración limitados.
 
-El autoescalado permite adaptar los recursos solicitados por la aplicación según la demanda.
+Se identificaron dos observaciones:
 
-| Recurso            | 2 réplicas | 4 réplicas |
-| ------------------ | ---------- | ---------- |
-| CPU solicitada     | 200m       | 400m       |
-| Límite de CPU      | 600m       | 1200m      |
-| Memoria solicitada | 256 MiB    | 512 MiB    |
-| Límite de memoria  | 512 MiB    | 1024 MiB   |
+- HTTP Only Site: riesgo asociado al uso de HTTP en el laboratorio local.
+- User Agent Fuzzer: diferencias de contenido asociadas al hostname de los Pods.
 
-La reducción de cuatro a dos réplicas disminuye en un
-50% los recursos solicitados respecto a la escala máxima.
+Mediante pruebas adicionales se comprobó que las diferencias de contenido correspondían al hostname del Pod que atendía cada solicitud.
 
-### Consideraciones del laboratorio
+El uso de HTTP se mantiene exclusivamente para este entorno de aprendizaje. Una implementación productiva deberá utilizar HTTPS.
 
-La instalación de Metrics Server utiliza la opción --kubelet-insecure-tls para permitir la recopilación de métricas en el clúster Kind local.
+Los resultados obtenidos no garantizan la ausencia de otras vulnerabilidades fuera del alcance de los análisis realizados.
 
-Esta excepción de seguridad está destinada únicamente al laboratorio académico y no debe utilizarse en producción.
+### Controles de seguridad automatizados
+
+Los scripts SAST y DAST permiten incorporar controles bloqueantes al pipeline CI/CD.
+
+El script DAST utiliza los siguientes códigos de salida:
+
+| Escenario                                     | Código de salida |
+| --------------------------------------------- | ---------------: |
+| Análisis exitoso sin advertencias             |                0 |
+| Hallazgos clasificados como FAIL              |                1 |
+| Hallazgos clasificados como WARN              |                2 |
+| Error de ejecución o aplicación no disponible |                3 |
+
+Cualquier código distinto de cero impedirá continuar normalmente con el pipeline.
+
+Se comprobaron experimentalmente los escenarios correspondientes a los códigos 0, 2 y 3.
+
+Los reportes generados se excluyen del repositorio mediante `.gitignore`.
+
+---
 
 ## Estado del proyecto
 

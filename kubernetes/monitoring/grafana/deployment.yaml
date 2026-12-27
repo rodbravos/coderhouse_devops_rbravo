@@ -89,6 +89,11 @@ spec:
               value: "false"
 
           securityContext:
+            # Impedir modificaciones en el sistema de archivos
+            # raiz del contenedor durante su ejecucion.
+            readOnlyRootFilesystem: true
+
+            # Impedir la adquisicion de nuevos privilegios.
             allowPrivilegeEscalation: false
 
             capabilities:
@@ -142,6 +147,11 @@ spec:
             - name: data
               mountPath: /var/lib/grafana
 
+            # Permitir la escritura de archivos temporales
+            # sin modificar el sistema de archivos raiz.
+            - name: tmp
+              mountPath: /tmp
+
             # Configuración automática de fuentes de datos.
             - name: datasources
               mountPath: /etc/grafana/provisioning/datasources
@@ -168,6 +178,12 @@ spec:
         - name: data
           emptyDir:
             sizeLimit: 1Gi
+
+        # Almacenamiento para los archivos temporales
+        # requeridos durante la ejecucion de Grafana.
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
 
         # Configuración administrada mediante ConfigMap.
         - name: datasources

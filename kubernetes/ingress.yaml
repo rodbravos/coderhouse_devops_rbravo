@@ -37,6 +37,10 @@ metadata:
     # Esta configuración no está destinada a producción.
     nginx.org/ssl-redirect: "false"
 
+    # Ocultar la versión de NGINX en las respuestas HTTP.
+    # Reducir la exposición de información del servidor.
+    nginx.org/server-tokens: "false"
+
 spec:
   # Identifica el IngressClass que debe administrar
   # las reglas definidas en este manifiesto.
