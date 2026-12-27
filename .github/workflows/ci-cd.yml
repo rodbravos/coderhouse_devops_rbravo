@@ -1,0 +1,75 @@
+name: CI/CD Pipeline
+
+# Ejecutar el pipeline al publicar cambios
+# en las ramas autorizadas del proyecto.
+on:
+  push:
+    branches:
+      - main
+      - feature/ci-cd-pipeline
+
+permissions:
+  contents: read
+
+jobs:
+  pipeline:
+    name: DevOps Pipeline
+
+    # Ejecutar las tareas en nuestro Mac.
+    runs-on: [self-hosted, macOS, ARM64, coderhouse-devops]
+
+    timeout-minutes: 30
+
+    steps:
+      # Obtener el codigo del repositorio.
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # Incorporar las rutas habituales de Homebrew.
+      - name: Configure environment
+        shell: bash
+        run: |
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+          echo "/usr/local/bin" >> "$GITHUB_PATH"
+
+      # Comprobar las herramientas del runner local.
+      - name: Validate environment
+        shell: bash
+        run: |
+          uname -m
+          git --version
+          python3 --version
+          docker --version
+          docker context show
+          docker info > /dev/null
+          terraform version
+          kubectl version --client
+          kind version
+
+      # Ejecutar las pruebas automatizadas de Flask.
+      - name: Run automated tests
+        shell: bash
+        run: |
+          docker run --rm \
+            --cpus=1 \
+            --memory=1g \
+            -v "$GITHUB_WORKSPACE/app:/workspace/app:ro" \
+            -v "$GITHUB_WORKSPACE/tests:/workspace/tests:ro" \
+            -v "$GITHUB_WORKSPACE/pytest.ini:/workspace/pytest.ini:ro" \
+            -v "$GITHUB_WORKSPACE/requirements.txt:/workspace/requirements.txt:ro" \
+            -v "$GITHUB_WORKSPACE/requirements-dev.txt:/workspace/requirements-dev.txt:ro" \
+            -w /workspace \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -e PYTHONUNBUFFERED=1 \
+            python:3.13-slim \
+            sh -ec '
+              pip install --no-cache-dir -r requirements-dev.txt
+              python -m pytest -v -p no:cacheprovider
+            '
+
+      # Ejecutar el control de seguridad estatico.
+      - name: Run SAST analysis
+        shell: bash
+        run: ./scripts/run-sast.sh
