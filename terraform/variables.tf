@@ -68,3 +68,10 @@ variable "cluster_http_port" {
     error_message = "El puerto HTTP debe ser un entero entre 1024 y 65535."
   }
 }
+
+# Permitir utilizar el mismo kubeconfig desde el runner local.
+variable "cluster_kubeconfig_path" {
+  description = "Ruta personalizada del kubeconfig del cluster."
+  type        = string
+  default     = null
+}

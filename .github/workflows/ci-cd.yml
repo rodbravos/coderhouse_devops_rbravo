@@ -73,3 +73,70 @@ jobs:
       - name: Run SAST analysis
         shell: bash
         run: ./scripts/run-sast.sh
+
+      # Aprovisionar y validar la infraestructura local.
+      - name: Provision infrastructure
+        shell: bash
+        env:
+          TF_IN_AUTOMATION: "true"
+          TF_WORKSPACE: default
+        run: |
+          set -euo pipefail
+          umask 077
+
+          LOCAL_TERRAFORM="$HOME/Documents/Desarrollo/CODERHOUSE/coderhouse_devops_rbravo/terraform"
+
+          STATE_PATH="$LOCAL_TERRAFORM/terraform.tfstate"
+
+          export TF_VAR_cluster_kubeconfig_path="$LOCAL_TERRAFORM/kubeconfig"
+
+          # Verificar que el estado y el kubeconfig existen.
+          test -s "$STATE_PATH"
+          test -s "$TF_VAR_cluster_kubeconfig_path"
+
+          # Respaldar el estado antes de inicializar Terraform.
+          BACKUP_DIR="$(mktemp -d "$HOME/Documents/Desarrollo/CODERHOUSE/terraform-backup-ci.XXXXXX")"
+
+          cp "$STATE_PATH" "$BACKUP_DIR/terraform.tfstate"
+
+          echo "Respaldo disponible en: $BACKUP_DIR"
+
+          # Inicializar utilizando el estado existente.
+          terraform -chdir=terraform init \
+            -input=false \
+            -no-color \
+            -backend-config="path=$STATE_PATH"
+
+          # Comprobar que la inicializacion no altero el estado.
+          cmp "$STATE_PATH" "$BACKUP_DIR/terraform.tfstate"
+
+          terraform -chdir=terraform fmt -check -recursive
+
+          terraform -chdir=terraform validate
+
+          terraform -chdir=terraform state list
+
+          # Guardar temporalmente el plan de infraestructura.
+          PLAN_DIR="$(mktemp -d "$RUNNER_TEMP/terraform-plan.XXXXXX")"
+
+          trap 'rm -rf "$PLAN_DIR"' EXIT
+
+          terraform -chdir=terraform plan \
+            -input=false \
+            -no-color \
+            -detailed-exitcode \
+            -out="$PLAN_DIR/infrastructure.tfplan"
+
+          # Aplicar exclusivamente el plan previamente generado.
+          terraform -chdir=terraform apply \
+            -input=false \
+            -no-color \
+            "$PLAN_DIR/infrastructure.tfplan"
+
+          # Compartir el kubeconfig con los siguientes pasos.
+          echo "KUBECONFIG=$TF_VAR_cluster_kubeconfig_path" >> "$GITHUB_ENV"
+
+          # Verificar la infraestructura disponible.
+          kubectl --kubeconfig="$TF_VAR_cluster_kubeconfig_path" get nodes
+
+          curl -fsS --max-time 15 http://localhost:5001/v2/_catalog
