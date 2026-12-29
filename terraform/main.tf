@@ -22,5 +22,5 @@ module "cluster" {
   cluster_name    = var.cluster_name
   node_image      = var.cluster_node_image
   http_port       = var.cluster_http_port
-  kubeconfig_path = abspath("${path.root}/kubeconfig")
+  kubeconfig_path = abspath(coalesce(var.cluster_kubeconfig_path, "${path.root}/kubeconfig"))
 }

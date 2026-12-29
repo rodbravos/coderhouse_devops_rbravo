@@ -2,6 +2,9 @@ terraform {
   # Versiones de Terraform compatibles con el proyecto.
   required_version = ">= 1.17.2, < 2.0.0"
 
+  # Permitir reutilizar el estado local desde el runner.
+  backend "local" {}
+
   # Providers necesarios para administrar la infraestructura local.
   required_providers {
     docker = {
