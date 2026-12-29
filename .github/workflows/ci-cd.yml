@@ -140,3 +140,64 @@ jobs:
           kubectl --kubeconfig="$TF_VAR_cluster_kubeconfig_path" get nodes
 
           curl -fsS --max-time 15 http://localhost:5001/v2/_catalog
+
+      # Construir y publicar la imagen de la aplicacion.
+      - name: Build and push Docker image
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          REGISTRY="$(terraform -chdir=terraform output -raw registry_address)"
+
+          # Identificar la imagen mediante el commit.
+          APP_IMAGE="${REGISTRY}/coderhouse-devops:${GITHUB_SHA}"
+
+          docker build -f Dockerfile -t "$APP_IMAGE" .
+
+          docker push "$APP_IMAGE"
+
+          # Compartir la imagen con los siguientes pasos.
+          echo "APP_IMAGE=$APP_IMAGE" >> "$GITHUB_ENV"
+
+          echo "Imagen publicada: $APP_IMAGE"
+
+      # Desplegar la nueva imagen en Kubernetes.
+      - name: Deploy application to Kubernetes
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Comprobar que estamos utilizando nuestro cluster.
+          test "$(kubectl config current-context)" = "kind-coderhouse-devops"
+
+          # Generar un manifiesto temporal con la nueva imagen.
+          DEPLOYMENT_FILE="$(mktemp "$RUNNER_TEMP/deployment.XXXXXX")"
+
+          trap 'rm -f "$DEPLOYMENT_FILE"' EXIT
+
+          sed "s|image: localhost:5001/coderhouse-devops:0.1.0-security.1|image: $APP_IMAGE|" \
+            kubernetes/deployment.yaml > "$DEPLOYMENT_FILE"
+
+          # Verificar que se incorporo la imagen correcta.
+          grep -F "image: $APP_IMAGE" "$DEPLOYMENT_FILE"
+
+          kubectl apply --dry-run=server -f "$DEPLOYMENT_FILE"
+
+          kubectl apply -f "$DEPLOYMENT_FILE"
+
+          # Esperar que Kubernetes complete la actualizacion.
+          kubectl rollout status deployment/devops-demo \
+            -n devops-demo \
+            --timeout=300s
+
+          kubectl get deployments,pods -n devops-demo
+
+          # Comprobar la disponibilidad de la aplicacion.
+          curl -fsS --max-time 15 http://localhost:8088/health
+
+          echo
+
+      # Ejecutar el control de seguridad dinamico.
+      - name: Run DAST analysis
+        shell: bash
+        run: ./scripts/run-dast.sh
