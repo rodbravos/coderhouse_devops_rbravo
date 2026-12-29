@@ -833,11 +833,114 @@ La infraestructura y el monitoreo se aprovisionan inicialmente de manera manual.
 
 ---
 
+## Optimización de recursos - FinOps
+
+Para aplicar los conceptos de FinOps se consideró la optimización de los recursos disponibles, evitando el aprovisionamiento de infraestructura innecesaria.
+
+El proyecto funciona sobre un equipo con 8 GiB de memoria RAM y 8 núcleos de CPU, con aproximadamente 3,825 GiB de memoria disponible para Docker.
+
+### Optimización de imágenes Docker
+
+Se comparó una imagen de referencia con una imagen optimizada mediante un Dockerfile multi-stage.
+
+| Imagen     |    Tamaño |
+| ---------- | --------: |
+| Referencia | 249,38 MB |
+| Optimizada | 229,83 MB |
+| Diferencia |  19,55 MB |
+| Reducción  |    7,84 % |
+
+La imagen optimizada excluye las dependencias utilizadas exclusivamente durante el desarrollo y las pruebas.
+
+También se aprovechó la caché de Docker para reutilizar capas durante las construcciones del pipeline CI/CD.
+
+### Optimización de recursos en Kubernetes
+
+Se configuraron solicitudes y límites de CPU y memoria para los contenedores de la aplicación.
+
+| Recurso            | Por Pod |
+| ------------------ | ------: |
+| CPU solicitada     |    100m |
+| CPU límite         |    300m |
+| Memoria solicitada | 128 MiB |
+| Memoria límite     | 256 MiB |
+
+El Horizontal Pod Autoscaler permite ajustar la cantidad de réplicas entre 2 y 4, según la utilización de CPU.
+
+Reducir de cuatro a dos réplicas disminuye en un 50 % los recursos solicitados por la aplicación, evitando mantener capacidad adicional cuando no resulta necesaria.
+
+### Medición de recursos
+
+Durante una medición del entorno local se obtuvieron los siguientes resultados:
+
+| Componente                | Memoria utilizada |
+| ------------------------- | ----------------: |
+| Nodo Kubernetes           |         1,369 GiB |
+| Registry local            |         23,02 MiB |
+| Aplicación Flask (4 Pods) |           242 MiB |
+
+Los cuatro Pods de Flask registraron un consumo total de CPU de 61m.
+
+Esta medición se realizó con Prometheus y Grafana detenidos, sin generar carga adicional.
+
+El consumo de los Pods forma parte del consumo del nodo Kubernetes, por lo que estos valores no deben sumarse directamente.
+
+### Eficiencia del pipeline CI/CD
+
+Las ejecuciones completas del pipeline registraron duraciones de 2 minutos y 27 segundos, 3 minutos y 44 segundos, y 3 minutos y 57 segundos.
+
+Se reutilizó la infraestructura existente mediante Terraform, evitando aprovisionamientos duplicados.
+
+Los análisis de seguridad con Semgrep y OWASP ZAP se ejecutaron con restricciones de CPU y memoria para controlar su consumo de recursos.
+
+### Consideraciones económicas y limitaciones
+
+La infraestructura se ejecuta localmente mediante Docker y Kind, sin contratar servidores, servicios Kubernetes administrados ni registros de imágenes externos.
+
+El uso de un runner local permite aprovechar los recursos disponibles en el equipo de desarrollo.
+
+No se calcularon ahorros monetarios, debido a que no se dispone de mediciones de consumo eléctrico ni de una facturación de infraestructura cloud.
+
+Durante el desarrollo se observaron limitaciones de rendimiento y reinicios ocasionales de algunos componentes del clúster. Estas situaciones evidencian la importancia de ajustar la infraestructura a la capacidad disponible.
+
+---
+
+## Validación integral
+
+Una vez completada la implementación, se verificó el funcionamiento conjunto de los componentes del proyecto.
+
+| Componente                | Resultado                          |
+| ------------------------- | ---------------------------------- |
+| Infraestructura Terraform | 4 recursos administrados           |
+| Registry local            | Operativo                          |
+| Kubernetes                | Nodo disponible                    |
+| Aplicación Flask          | Operativa                          |
+| Service e Ingress         | Operativos                         |
+| Autoescalado HPA          | Operativo                          |
+| Prometheus                | 2 targets disponibles              |
+| Grafana                   | Dashboard con 6 paneles operativos |
+| Pipeline CI/CD            | Ejecución exitosa sobre main       |
+| Pruebas automatizadas     | 21 pruebas exitosas                |
+| SAST                      | Sin hallazgos finales              |
+| DAST Baseline             | 62 reglas PASS y cero hallazgos    |
+
+La aplicación respondió correctamente a las solicitudes realizadas sobre los endpoints `/health`, `/ready` y `/api/info`.
+
+Durante la validación se mantuvieron activos Prometheus y Grafana, comprobando la disponibilidad de las métricas de CPU y memoria.
+
+Se observaron reinicios ocasionales de algunos Pods durante el desarrollo, aunque los componentes se encontraban operativos al finalizar la validación.
+
+Los resultados corresponden a un laboratorio académico local y no constituyen una certificación de seguridad ni de disponibilidad productiva.
+
+---
+
 ## Estado del proyecto
 
-La implementación de la aplicación, infraestructura local, autoescalado, monitoreo, controles de seguridad y pipeline CI/CD se encuentra completada.
+Proyecto final integrador completado.
 
-Actualmente se está realizando el análisis de optimización de recursos (FinOps), la validación integral y la preparación de la entrega final.
+Se implementaron y validaron los componentes de contenedorización, infraestructura como código, orquestación, autoescalado, monitoreo, seguridad, automatización CI/CD y optimización de recursos.
+
+La infraestructura funciona localmente mediante Docker y Kubernetes (Kind), sin requerir servicios de infraestructura en la nube.
 
 ## Autor
 
