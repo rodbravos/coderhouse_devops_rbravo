@@ -743,11 +743,101 @@ Los reportes generados se excluyen del repositorio mediante `.gitignore`.
 
 ---
 
+## Pipeline CI/CD
+
+Para automatizar las pruebas, los análisis de seguridad y el despliegue de la aplicación se utilizó GitHub Actions.
+
+El pipeline se encuentra definido en el archivo `.github/workflows/ci-cd.yml`.
+
+### Runner local
+
+Debido a que la infraestructura del proyecto funciona localmente, se configuró un self-hosted runner en el equipo de desarrollo.
+
+| Configuración          | Valor                 |
+| ---------------------- | --------------------- |
+| Nombre                 | coderhouse-devops-mac |
+| Sistema operativo      | macOS                 |
+| Arquitectura           | ARM64                 |
+| Etiqueta personalizada | coderhouse-devops     |
+
+El runner permite ejecutar los comandos de Docker, Terraform y Kubernetes directamente en el equipo, sin aprovisionar infraestructura en la nube.
+
+Para iniciar el runner:
+
+```bash
+cd ~/Documents/Desarrollo/CODERHOUSE/actions-runner
+
+./run.sh
+```
+
+El repositorio se mantiene privado y el runner se utiliza únicamente para ejecutar código de confianza.
+
+### Etapas del pipeline
+
+| Etapa                  | Herramienta     | Propósito                                        |
+| ---------------------- | --------------- | ------------------------------------------------ |
+| Validación del entorno | Bash            | Comprobar las herramientas disponibles           |
+| Pruebas automatizadas  | Pytest          | Validar el funcionamiento de Flask               |
+| Análisis SAST          | Semgrep         | Detectar problemas de seguridad en el código     |
+| Infraestructura        | Terraform       | Validar el estado de la infraestructura          |
+| Construcción           | Docker          | Generar la imagen optimizada                     |
+| Publicación            | Docker Registry | Almacenar la imagen localmente                   |
+| Despliegue             | Kubernetes      | Actualizar la aplicación                         |
+| Análisis DAST          | OWASP ZAP       | Evaluar la seguridad de la aplicación desplegada |
+
+El pipeline se ejecuta automáticamente mediante push a las ramas configuradas en el workflow.
+
+### Versionamiento de imágenes
+
+Cada imagen construida por el pipeline utiliza el SHA del commit como etiqueta.
+
+Esto permite identificar qué versión del código fuente fue utilizada para construir y desplegar la aplicación.
+
+El manifiesto de Deployment se adapta temporalmente durante la ejecución del pipeline, sin modificar el archivo original del repositorio.
+
+### Estado de Terraform
+
+El runner utiliza el estado local existente de Terraform y el kubeconfig del entorno de desarrollo.
+
+Estos archivos no se almacenan en GitHub.
+
+Como medida de protección, el pipeline se detiene si Terraform detecta cambios pendientes en la infraestructura. El aprovisionamiento inicial se realiza manualmente siguiendo las instrucciones de este README.
+
+### Resultados obtenidos
+
+| Ejecución | Alcance                       | Duración | Resultado |
+| --------- | ----------------------------- | -------- | --------- |
+| 2         | Pruebas automatizadas y SAST  | 1m 16s   | Exitoso   |
+| 3         | CI e integración de Terraform | 1m 35s   | Exitoso   |
+| 4         | Pipeline CI/CD completo       | 2m 27s   | Exitoso   |
+
+En la ejecución completa se obtuvo:
+
+- 21 pruebas automatizadas exitosas.
+- Análisis SAST sin hallazgos.
+- Infraestructura existente validada sin modificaciones.
+- Imagen Docker construida y publicada correctamente.
+- Despliegue exitoso en Kubernetes.
+- Aplicación disponible y operativa.
+- Análisis DAST Baseline con 62 reglas PASS y cero hallazgos.
+
+Los reportes de seguridad se generan en el directorio de trabajo del runner.
+
+### Consideraciones
+
+Los análisis SAST y DAST funcionan como controles bloqueantes del pipeline.
+
+Si el análisis DAST detecta problemas, la ejecución finaliza con error. No se implementó un mecanismo de reversión automática del despliegue.
+
+La infraestructura y el monitoreo se aprovisionan inicialmente de manera manual. El pipeline automatiza la actualización y validación de la aplicación sobre este entorno local.
+
+---
+
 ## Estado del proyecto
 
-En desarrollo.
+La implementación de la aplicación, infraestructura local, autoescalado, monitoreo, controles de seguridad y pipeline CI/CD se encuentra completada.
 
-La implementación se realizará de manera incremental, validando cada componente antes de su integración en el pipeline CI/CD.
+Actualmente se está realizando el análisis de optimización de recursos (FinOps), la validación integral y la preparación de la entrega final.
 
 ## Autor
 
