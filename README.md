@@ -33,6 +33,53 @@ La infraestructura del proyecto será ejecutada localmente mediante Docker, sin 
 - Prometheus
 - Grafana
 
+## Ejecución local y pruebas automatizadas
+
+### Requisitos previos
+
+- Git.
+- Docker en ejecución.
+- Terraform, Kind y kubectl para el despliegue
+  en Kubernetes.
+
+### Ejecución local de la aplicación
+
+Desde la raíz del repositorio, construir y ejecutar
+la aplicación mediante Docker, sin necesidad
+de iniciar Kubernetes:
+
+```bash
+docker build -t coderhouse-devops:optimized .
+
+docker run --rm \
+  --name coderhouse-devops-local \
+  -p 127.0.0.1:8089:8000 \
+  coderhouse-devops:optimized
+```
+
+La aplicación estará disponible en
+http://localhost:8089.
+
+Para detener el contenedor, utilizar Ctrl+C.
+
+### Pruebas automatizadas
+
+Ejecutar las pruebas en un contenedor independiente
+con Python 3.13:
+
+```bash
+docker run --rm \
+  -v "$(pwd):/workspace:ro" \
+  -w /workspace \
+  -e PYTHONDONTWRITEBYTECODE=1 \
+  python:3.13-slim \
+  sh -ec 'pip install --no-cache-dir -r requirements-dev.txt; python -m pytest -v -p no:cacheprovider'
+```
+
+El resultado esperado es de 21 pruebas exitosas.
+
+---
+
 ## Infraestructura como Código (IaC)
 
 La infraestructura del proyecto se aprovisiona localmente mediante Terraform, utilizando Docker como plataforma de ejecución y Kind para crear un clúster Kubernetes.
@@ -762,15 +809,13 @@ Debido a que la infraestructura del proyecto funciona localmente, se configuró 
 
 El runner permite ejecutar los comandos de Docker, Terraform y Kubernetes directamente en el equipo, sin aprovisionar infraestructura en la nube.
 
-Para iniciar el runner:
+Durante el desarrollo, el runner se ejecutó localmente y el repositorio se mantuvo privado.
 
-```bash
-cd ~/Documents/Desarrollo/CODERHOUSE/actions-runner
+Una vez finalizadas las validaciones del proyecto, se deshabilitó el workflow y se desvinculó el runner como medida de seguridad para la entrega académica.
 
-./run.sh
-```
+Se conservaron la definición del pipeline y el historial de ejecuciones como evidencias de funcionamiento.
 
-El repositorio se mantiene privado y el runner se utiliza únicamente para ejecutar código de confianza.
+Para reproducir el pipeline, será necesario configurar un self-hosted runner en un entorno de confianza y habilitar nuevamente el workflow.
 
 ### Etapas del pipeline
 
@@ -785,7 +830,7 @@ El repositorio se mantiene privado y el runner se utiliza únicamente para ejecu
 | Despliegue             | Kubernetes      | Actualizar la aplicación                         |
 | Análisis DAST          | OWASP ZAP       | Evaluar la seguridad de la aplicación desplegada |
 
-El pipeline se ejecuta automáticamente mediante push a las ramas configuradas en el workflow.
+Cuando el workflow está habilitado, el pipeline se ejecuta automáticamente mediante push a las ramas configuradas.
 
 ### Versionamiento de imágenes
 
